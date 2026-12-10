@@ -1,3 +1,5 @@
+"use client";
+
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
@@ -10,20 +12,32 @@ import {
 } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { cn } from "@/lib/utils";
-import { Metadata } from "next";
+import { fetcher } from "@/lib/fetcher";
+import { useCart, type CartProduct } from "@/lib/cart-context";
+import { useState } from "react";
+import useSWR from "swr";
 
-export const metadata: Metadata = {
-  title: "Technical Test - JPT",
-  description: "JPT Technical Test",
-  keywords: ["Technical Test"],
-  authors: [
-    { name: "I Gede Reyna Febrian", url: "mailto:gedereyna@gmail.com" },
-  ],
-  robots: { index: true, follow: true, nocache: false },
+type Product = CartProduct & {
+  description: string;
 };
 
-// Card component with image, title, description, price, and add to cart button
-function DisplayCard() {
+function DisplayCard({ product }: { product: Product }) {
+  const { addItem } = useCart();
+  const [quantity, setQuantity] = useState(1);
+
+  const changeQuantity = (amount: number) => {
+    setQuantity((current) =>
+      Math.min(Math.max(current + amount, 1), product.stock_quantity),
+    );
+  };
+
+  const formatPrice = (price: number) =>
+    new Intl.NumberFormat("id-ID", {
+      style: "currency",
+      currency: "IDR",
+      maximumFractionDigits: 0,
+    }).format(price);
+
   return (
     <Card className="relative w-full max-w-sm pt-0">
       <div className="absolute inset-0 z-30 aspect-video bg-black/35" />
@@ -36,45 +50,81 @@ function DisplayCard() {
         <CardAction>
           <Badge variant="secondary">Featured</Badge>
         </CardAction>
-        <CardTitle>Nama Produk</CardTitle>
-        <CardDescription>
-          Deskripsi produk yang menarik dan informatif. Lorem ipsum dolor sit
-          amet, consectetur adipiscing elit. Sed do eiusmod tempor incididunt ut
-          labore et dolore magna aliqua.
-        </CardDescription>
+        <CardTitle>{product.name}</CardTitle>
+        <CardDescription>{product.description}</CardDescription>
       </CardHeader>
       <CardFooter className="flex flex-col gap-2">
         <div className="flex w-full items-center justify-between gap-2">
-          <span className="flex-1 text-lg font-bold">Rp 100.000</span>
+          <span className="flex-1 text-lg font-bold">
+            {formatPrice(product.price)}
+          </span>
           <div className="flex items-center gap-2">
-            <Button variant="outline" size="icon">
+            <Button
+              variant="outline"
+              size="icon"
+              onClick={() => changeQuantity(-1)}
+              disabled={quantity <= 1}
+            >
               -
             </Button>
             <Input
               type="number"
-              defaultValue="1"
+              value={quantity}
+              min={1}
+              max={product.stock_quantity}
+              onChange={(event) =>
+                setQuantity(
+                  Math.min(
+                    Math.max(Number(event.target.value) || 1, 1),
+                    product.stock_quantity,
+                  ),
+                )
+              }
               className={cn(
                 "[appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none",
                 "w-12 text-center",
               )}
             />
-            <Button variant="outline" size="icon">
+            <Button
+              variant="outline"
+              size="icon"
+              onClick={() => changeQuantity(1)}
+              disabled={quantity >= product.stock_quantity}
+            >
               +
             </Button>
           </div>
         </div>
-        <Button className="w-full">Tambah ke Keranjang</Button>
+        <Button
+          className="w-full"
+          disabled={product.stock_quantity < 1}
+          onClick={() => addItem(product, quantity)}
+        >
+          {product.stock_quantity < 1
+            ? "Stok Habis"
+            : "Tambah ke Keranjang"}
+        </Button>
       </CardFooter>
     </Card>
   );
 }
 
 export default function Index() {
+  const { data: products, error, isLoading } =
+    useSWR<Product[]>("/api/products", fetcher);
+
   return (
     <main className="flex min-h-screen flex-col items-center justify-between p-24">
-      <section className="flex w-full items-start justify-start gap-4">
-        <DisplayCard />
-        <DisplayCard />
+      <section className="flex w-full flex-wrap items-start justify-start gap-4">
+        {isLoading && <p>Memuat produk...</p>}
+        {error && (
+          <p className="text-sm text-red-500">
+            Produk tidak dapat dimuat. Pastikan backend berjalan.
+          </p>
+        )}
+        {products?.map((product) => (
+          <DisplayCard key={product.product_id} product={product} />
+        ))}
       </section>
     </main>
   );

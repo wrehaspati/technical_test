@@ -3,6 +3,7 @@ import { Geist, Geist_Mono, Inter } from "next/font/google";
 import "./globals.css";
 import { cn } from "@/lib/utils";
 import { Navbar } from "@/components/navbar";
+import { CartProvider } from "@/lib/cart-context";
 
 const inter = Inter({ subsets: ["latin"], variable: "--font-sans" });
 
@@ -35,11 +36,10 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
       )}
     >
       <body className="min-h-full flex flex-col">
-        <Navbar />
-        <main>{children}</main>
-        <footer className="bg-slate-900 text-white p-4">
-          <p>&copy; 2026 D'Reyna. All rights reserved.</p>
-        </footer>
+        <CartProvider>
+          <Navbar />
+          <main>{children}</main>
+        </CartProvider>
       </body>
     </html>
   );
