@@ -28,12 +28,7 @@ import {
 } from "@/components/ui/combobox";
 import { fetcher } from "@/lib/fetcher";
 import { useRouter } from "next/navigation";
-
-type User = {
-  id: number;
-  name: string;
-  email: string;
-};
+import type { IUser } from "@/types/types";
 
 const loginSchema = z.object({
   email: z.string().trim().email("Enter a valid email address."),
@@ -53,7 +48,7 @@ export default function LoginPage() {
     data: users,
     error,
     isLoading,
-  } = useSWR<User[], Error>("/api/users", fetcher);
+  } = useSWR<IUser[], Error>("/api/users", fetcher);
 
   const form = useForm<LoginValues>({
     resolver: zodResolver(loginSchema),
@@ -67,11 +62,12 @@ export default function LoginPage() {
     setAuthStatus("idle");
     setAuthMessage("");
     try {
-      const response = await axios.post<User>("/api/login", {
+      const response = await axios.post<IUser>("/api/login", {
         email: values.email,
         password: values.password,
       });
       localStorage.setItem("loggedInUser", JSON.stringify(response.data));
+      window.dispatchEvent(new Event("auth-change"));
       setAuthStatus("success");
       setAuthMessage(`Welcome, ${response.data.name}!`);
       router.push("/");

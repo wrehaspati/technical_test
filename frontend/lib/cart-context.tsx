@@ -7,22 +7,16 @@ import {
   useState,
   type ReactNode,
 } from "react";
-
-export type CartProduct = {
-  product_id: number;
-  name: string;
-  price: number;
-  stock_quantity: number;
-};
+import type { IProduct } from "@/types/types";
 
 export type CartItem = {
-  product: CartProduct;
+  product: IProduct;
   quantity: number;
 };
 
 type CartContextValue = {
   items: CartItem[];
-  addItem: (product: CartProduct, quantity: number) => void;
+  addItem: (product: IProduct, quantity: number) => void;
   setQuantity: (productId: number, quantity: number) => void;
   removeItem: (productId: number) => void;
   clearCart: () => void;
@@ -32,24 +26,24 @@ const CartContext = createContext<CartContextValue | null>(null);
 const CART_STORAGE_KEY = "shoppingCart";
 
 export function CartProvider({ children }: { children: ReactNode }) {
-  const [items, setItems] = useState<CartItem[]>([]);
-
-  useEffect(() => {
+  const [items, setItems] = useState<CartItem[]>(() => {
+    if (typeof window === "undefined") return [];
     const savedCart = localStorage.getItem(CART_STORAGE_KEY);
     if (savedCart) {
       try {
-        setItems(JSON.parse(savedCart));
+        return JSON.parse(savedCart) as CartItem[];
       } catch {
         localStorage.removeItem(CART_STORAGE_KEY);
       }
     }
-  }, []);
+    return [];
+  });
 
   useEffect(() => {
     localStorage.setItem(CART_STORAGE_KEY, JSON.stringify(items));
   }, [items]);
 
-  const addItem = (product: CartProduct, quantity: number) => {
+  const addItem = (product: IProduct, quantity: number) => {
     if (quantity < 1) return;
 
     setItems((currentItems) => {

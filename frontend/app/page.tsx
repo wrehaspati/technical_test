@@ -13,17 +13,18 @@ import {
 import { Input } from "@/components/ui/input";
 import { cn } from "@/lib/utils";
 import { fetcher } from "@/lib/fetcher";
-import { useCart, type CartProduct } from "@/lib/cart-context";
+import { useCart } from "@/lib/cart-context";
 import { useState } from "react";
 import useSWR from "swr";
+import { toast } from "sonner";
+import type { IProduct } from "@/types/types";
 
-type Product = CartProduct & {
-  description: string;
-};
-
-function DisplayCard({ product }: { product: Product }) {
-  const { addItem } = useCart();
+function DisplayCard({ product }: { product: IProduct }) {
+  const { items, addItem } = useCart();
   const [quantity, setQuantity] = useState(1);
+  const isInCart = items.some(
+    (item) => item.product.product_id === product.product_id,
+  );
 
   const changeQuantity = (amount: number) => {
     setQuantity((current) =>
@@ -97,10 +98,15 @@ function DisplayCard({ product }: { product: Product }) {
         </div>
         <Button
           className="w-full"
-          disabled={product.stock_quantity < 1}
-          onClick={() => addItem(product, quantity)}
+          disabled={product.stock_quantity < 1 || isInCart}
+          onClick={() => {
+            addItem(product, quantity);
+            toast.success(`${product.name} ditambahkan ke keranjang`);
+          }}
         >
-          {product.stock_quantity < 1
+          {isInCart
+            ? "Sudah di Keranjang"
+            : product.stock_quantity < 1
             ? "Stok Habis"
             : "Tambah ke Keranjang"}
         </Button>
@@ -111,7 +117,7 @@ function DisplayCard({ product }: { product: Product }) {
 
 export default function Index() {
   const { data: products, error, isLoading } =
-    useSWR<Product[]>("/api/products", fetcher);
+    useSWR<IProduct[]>("/api/products", fetcher);
 
   return (
     <main className="flex min-h-screen flex-col items-center justify-between p-24">
