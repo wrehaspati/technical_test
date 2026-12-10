@@ -23,6 +23,7 @@ export interface IOrder {
   total_price: number;
   created_at: string;
   updated_at: string;
+  user?: IUser;
   items: IOrderItem[];
 }
 
@@ -34,6 +35,7 @@ export interface IOrderItem {
   unit_price: number;
   created_at: string;
   updated_at: string;
+  product?: IProduct;
 }
 
 export interface IUserCreate {
@@ -64,6 +66,11 @@ export interface IOrderItemInput {
 export interface IOrderCreate {
   user_id: number;
   items: IOrderItemInput[];
+}
+
+export interface IOrderDraftItem {
+  product: IProduct;
+  quantity: number;
 }
 
 export const OrderStatus = {
