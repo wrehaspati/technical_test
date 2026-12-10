@@ -18,16 +18,20 @@ func main() {
 
 	log.Println("Starting the server")
 
-	// Initialize database
-	db, err := database.InitDB()
+	_, err := database.InitDB()
 	if err != nil {
 		log.Fatalf("Failed to connect to database: %v", err)
 	}
 	log.Println("Database connected successfully")
-	_ = db // Use db in your handlers
 
 	host := os.Getenv("HOST")
+	if host == "" {
+		host = "0.0.0.0"
+	}
 	port := os.Getenv("PORT")
+	if port == "" {
+		port = "8080"
+	}
 	addr := host + ":" + port
 
 	// CORS: pinned to CORS_ORIGIN when set, permissive otherwise.
@@ -49,7 +53,7 @@ func main() {
 		context.Next()
 	})
 
-	// Health check endpoint
+	// check health endpoint
 	router.GET("/health", func(context *gin.Context) {
 		context.JSON(http.StatusOK, gin.H{
 			"status":  "ok",
@@ -57,17 +61,9 @@ func main() {
 		})
 	})
 
-	// Root endpoint
-	router.GET("/", func(context *gin.Context) {
-		context.JSON(http.StatusOK, gin.H{
-			"message": "Welcome to my-app!",
-		})
-	})
-
+	// API routes
 	api := router.Group("/api")
 	api.GET("/users", handlers.GetUsers)
-	api.POST("/users", handlers.CreateUser)
-	api.POST("/login", handlers.Login)
 
 	api.GET("/products", handlers.ListProducts)
 	api.GET("/products/:id", handlers.GetProduct)
@@ -79,6 +75,7 @@ func main() {
 	api.GET("/orders/:id", handlers.GetOrder)
 	api.POST("/orders", handlers.CreateOrder)
 	api.POST("/orders/:id/cancel", handlers.CancelOrder)
+	api.DELETE("/orders/:id", handlers.CancelOrder)
 
 	// Start server
 	if err := router.Run(addr); err != nil {

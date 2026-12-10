@@ -14,7 +14,6 @@ type User struct {
 	DeletedAt gorm.DeletedAt `gorm:"index" json:"-"`
 	Name      string         `gorm:"size:255;not null" json:"name"`
 	Email     string         `gorm:"size:255;uniqueIndex;not null" json:"email"`
-	Password  string         `gorm:"not null;default:''" json:"-"`
 }
 
 // Product represents a product in the system
@@ -41,7 +40,7 @@ type Order struct {
 	UpdatedAt  time.Time      `json:"updated_at"`
 	DeletedAt  gorm.DeletedAt `gorm:"index" json:"-"`
 	UserID     uint           `gorm:"not null;index" json:"user_id"`
-	User       User           `gorm:"foreignKey:UserID" json:"user,omitempty"`
+	User       User           `gorm:"foreignKey:UserID;references:ID" json:"user,omitempty"`
 	Status     string         `gorm:"size:50;not null;default:'created'" json:"status"`
 	TotalPrice float64        `gorm:"not null" json:"total_price"`
 	Items      []OrderItem    `gorm:"foreignKey:OrderID" json:"items"`
@@ -55,16 +54,9 @@ type OrderItem struct {
 	DeletedAt gorm.DeletedAt `gorm:"index" json:"-"`
 	OrderID   uint           `gorm:"not null;index" json:"order_id"`
 	ProductID uint           `gorm:"not null;index" json:"product_id"`
-	Product   Product        `gorm:"foreignKey:ProductID" json:"product,omitempty"`
+	Product   Product        `gorm:"foreignKey:ProductID;references:ProductID" json:"product,omitempty"`
 	Quantity  int            `gorm:"not null" json:"quantity"`
 	UnitPrice float64        `gorm:"not null" json:"unit_price"`
-}
-
-// UserCreate is used for creating a new user
-type UserCreate struct {
-	Name     string `json:"name" form:"name" binding:"required"`
-	Email    string `json:"email" form:"email" binding:"required,email"`
-	Password string `json:"password" form:"password" binding:"required,min=6"`
 }
 
 // ProductCreate is used for creating a new product
