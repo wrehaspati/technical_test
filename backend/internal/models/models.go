@@ -14,6 +14,7 @@ type User struct {
 	DeletedAt gorm.DeletedAt `gorm:"index" json:"-"`
 	Name      string         `gorm:"size:255;not null" json:"name"`
 	Email     string         `gorm:"size:255;uniqueIndex;not null" json:"email"`
+	Password  string         `gorm:"not null;default:''" json:"-"`
 }
 
 // Product represents a product in the system
@@ -42,6 +43,7 @@ type Order struct {
 
 // UserCreate is used for creating a new user
 type UserCreate struct {
-	Name  string `json:"name" binding:"required"`
-	Email string `json:"email" binding:"required,email"`
+	Name     string `json:"name" form:"name" binding:"required"`
+	Email    string `json:"email" form:"email" binding:"required,email"`
+	Password string `json:"password" form:"password" binding:"required,min=6"`
 }

@@ -1,43 +1,29 @@
 package main
 
 import (
+	"log"
 	"net/http"
 	"os"
 
 	"github.com/gin-gonic/gin"
 	"github.com/joho/godotenv"
-	"go.uber.org/zap"
 
 	"backend/internal/database"
 	"backend/internal/handlers"
 )
 
-var logger *zap.Logger
-
-func initLogger() {
-	var err error
-	logger, err = zap.NewDevelopment()
-	if err != nil {
-		panic(err)
-	}
-}
-
 func main() {
 	// Load environment variables
 	godotenv.Load()
 
-	// Initialize logger
-	initLogger()
-	defer logger.Sync()
-
-	logger.Info("Starting the server")
+	log.Println("Starting the server")
 
 	// Initialize database
 	db, err := database.InitDB()
 	if err != nil {
-		logger.Fatal("Failed to connect to database", zap.Error(err))
+		log.Fatalf("Failed to connect to database: %v", err)
 	}
-	logger.Info("Database connected successfully")
+	log.Println("Database connected successfully")
 	_ = db // Use db in your handlers
 
 	host := os.Getenv("HOST")
@@ -81,9 +67,10 @@ func main() {
 	api := router.Group("/api")
 	api.GET("/users", handlers.GetUsers)
 	api.POST("/users", handlers.CreateUser)
+	api.POST("/login", handlers.Login)
 
 	// Start server
 	if err := router.Run(addr); err != nil {
-		logger.Fatal("Failed to start server", zap.Error(err))
+		log.Fatalf("Failed to start server: %v", err)
 	}
 }
