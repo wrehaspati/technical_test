@@ -35,6 +35,11 @@ func InitDB() (*gorm.DB, error) {
 		return nil, err
 	}
 
+	// Seed default products if the table is empty
+	if err := seedProducts(DB); err != nil {
+		return nil, err
+	}
+
 	return DB, nil
 }
 
@@ -58,6 +63,24 @@ func seedUsers(db *gorm.DB) error {
 		{Name: "Nyoman", Email: "nyoman@example.com", Password: string(hashedPassword)},
 	}
 	return db.Create(&users).Error
+}
+
+func seedProducts(db *gorm.DB) error {
+	var count int64
+	if err := db.Model(&models.Product{}).Count(&count).Error; err != nil {
+		return err
+	}
+	if count > 0 {
+		return nil
+	}
+
+	products := []models.Product{
+		{Name: "Mechanical Keyboard", Description: "Compact 75% wireless keyboard", Price: 85.00, StockQuantity: 10},
+		{Name: "Wireless Mouse", Description: "Ergonomic silent mouse", Price: 35.00, StockQuantity: 20},
+		{Name: "USB-C Hub", Description: "7-in-1 multiport adapter", Price: 45.00, StockQuantity: 15},
+		{Name: "Monitor Stand", Description: "Aluminum desk riser", Price: 60.00, StockQuantity: 5},
+	}
+	return db.Create(&products).Error
 }
 
 // GetDB returns the database instance

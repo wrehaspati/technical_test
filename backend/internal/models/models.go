@@ -47,3 +47,19 @@ type UserCreate struct {
 	Email    string `json:"email" form:"email" binding:"required,email"`
 	Password string `json:"password" form:"password" binding:"required,min=6"`
 }
+
+// ProductCreate is used for creating a new product
+type ProductCreate struct {
+	Name          string   `json:"name" form:"name" binding:"required"`
+	Description   string   `json:"description" form:"description"`
+	Price         *float64 `json:"price" form:"price" binding:"required,gte=0"`
+	StockQuantity *int     `json:"stock_quantity" form:"stock_quantity" binding:"required,gte=0"`
+}
+
+// ProductUpdate is used for updating an existing product (including stock)
+type ProductUpdate struct {
+	Name          *string  `json:"name" form:"name"`
+	Description   *string  `json:"description" form:"description"`
+	Price         *float64 `json:"price" form:"price" binding:"omitempty,gte=0"`
+	StockQuantity *int     `json:"stock_quantity" form:"stock_quantity" binding:"omitempty,gte=0"`
+}
