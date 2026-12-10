@@ -17,7 +17,9 @@ func InitDB() (*gorm.DB, error) {
 	var err error
 	dsn := os.Getenv("DATABASE_URL")
 
-	DB, err = gorm.Open(postgres.Open(dsn), &gorm.Config{})
+	DB, err = gorm.Open(postgres.Open(dsn), &gorm.Config{
+		DisableForeignKeyConstraintWhenMigrating: true,
+	})
 
 	// Check if the connection is successful
 	if err != nil {
@@ -25,7 +27,7 @@ func InitDB() (*gorm.DB, error) {
 	}
 
 	// Auto-migrate models
-	err = DB.AutoMigrate(&models.User{}, &models.Product{}, &models.Order{})
+	err = DB.AutoMigrate(&models.User{}, &models.Product{}, &models.Order{}, &models.OrderItem{})
 	if err != nil {
 		return nil, err
 	}

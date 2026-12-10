@@ -75,6 +75,11 @@ func main() {
 	api.PUT("/products/:id", handlers.UpdateProduct)
 	api.PATCH("/products/:id", handlers.UpdateProduct)
 
+	api.GET("/orders", handlers.ListOrders)
+	api.GET("/orders/:id", handlers.GetOrder)
+	api.POST("/orders", handlers.CreateOrder)
+	api.POST("/orders/:id/cancel", handlers.CancelOrder)
+
 	// Start server
 	if err := router.Run(addr); err != nil {
 		log.Fatalf("Failed to start server: %v", err)

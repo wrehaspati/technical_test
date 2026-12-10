@@ -2,13 +2,16 @@ package handlers
 
 import (
 	"errors"
+	"fmt"
 	"net/http"
+	"sort"
 	"strconv"
 	"strings"
 
 	"github.com/gin-gonic/gin"
 	"golang.org/x/crypto/bcrypt"
 	"gorm.io/gorm"
+	"gorm.io/gorm/clause"
 
 	"backend/internal/database"
 	"backend/internal/models"
@@ -200,4 +203,219 @@ func UpdateProduct(c *gin.Context) {
 	}
 
 	c.JSON(http.StatusOK, product)
+}
+
+type apiError struct {
+	status  int
+	message string
+}
+
+func (e *apiError) Error() string {
+	return e.message
+}
+
+// ListOrders returns all orders (optionally filtered by ?user_id=), newest first.
+func ListOrders(c *gin.Context) {
+	query := database.GetDB().Preload("User").Preload("Items.Product").Order("order_id DESC")
+
+	if userID := c.Query("user_id"); userID != "" {
+		query = query.Where("user_id = ?", userID)
+	}
+
+	var orders []models.Order
+	if err := query.Find(&orders).Error; err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+		return
+	}
+
+	c.JSON(http.StatusOK, orders)
+}
+
+// GetOrder returns a single order with its user and items.
+func GetOrder(c *gin.Context) {
+	id, err := strconv.ParseUint(c.Param("id"), 10, 64)
+	if err != nil || id == 0 {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid order id"})
+		return
+	}
+
+	var order models.Order
+	if err := database.GetDB().Preload("User").Preload("Items.Product").First(&order, id).Error; err != nil {
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			c.JSON(http.StatusNotFound, gin.H{"error": "order not found"})
+			return
+		}
+		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+		return
+	}
+
+	c.JSON(http.StatusOK, order)
+}
+
+// CreateOrder creates an order and deducts stock immediately in a transaction.
+// If any item has insufficient stock, the entire transaction rolls back and no stock is deducted.
+func CreateOrder(c *gin.Context) {
+	var input models.OrderCreate
+	if err := c.ShouldBindJSON(&input); err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		return
+	}
+
+	// Merge duplicate product_ids and sort by product_id to prevent deadlocks.
+	mergedQty := make(map[uint]int)
+	for _, item := range input.Items {
+		mergedQty[item.ProductID] += item.Quantity
+	}
+
+	productIDs := make([]uint, 0, len(mergedQty))
+	for pid := range mergedQty {
+		productIDs = append(productIDs, pid)
+	}
+	sort.Slice(productIDs, func(i, j int) bool { return productIDs[i] < productIDs[j] })
+
+	db := database.GetDB()
+	var createdOrderID uint
+
+	err := db.Transaction(func(tx *gorm.DB) error {
+		var user models.User
+		if err := tx.First(&user, input.UserID).Error; err != nil {
+			if errors.Is(err, gorm.ErrRecordNotFound) {
+				return &apiError{status: http.StatusNotFound, message: "user not found"}
+			}
+			return err
+		}
+
+		var totalPrice float64
+		orderItems := make([]models.OrderItem, 0, len(productIDs))
+
+		for _, pid := range productIDs {
+			qty := mergedQty[pid]
+
+			var product models.Product
+			if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).First(&product, pid).Error; err != nil {
+				if errors.Is(err, gorm.ErrRecordNotFound) {
+					return &apiError{status: http.StatusNotFound, message: fmt.Sprintf("product %d not found", pid)}
+				}
+				return err
+			}
+
+			if product.StockQuantity < qty {
+				return &apiError{
+					status: http.StatusBadRequest,
+					message: fmt.Sprintf(
+						"insufficient stock for product %q (id=%d): available %d, requested %d",
+						product.Name, product.ProductID, product.StockQuantity, qty,
+					),
+				}
+			}
+
+			product.StockQuantity -= qty
+			if err := tx.Save(&product).Error; err != nil {
+				return err
+			}
+
+			totalPrice += product.Price * float64(qty)
+			orderItems = append(orderItems, models.OrderItem{
+				ProductID: product.ProductID,
+				Quantity:  qty,
+				UnitPrice: product.Price,
+			})
+		}
+
+		order := models.Order{
+			UserID:     input.UserID,
+			Status:     models.OrderStatusCreated,
+			TotalPrice: totalPrice,
+			Items:      orderItems,
+		}
+
+		if err := tx.Create(&order).Error; err != nil {
+			return err
+		}
+
+		createdOrderID = order.OrderID
+		return nil
+	})
+
+	if err != nil {
+		var apiErr *apiError
+		if errors.As(err, &apiErr) {
+			c.JSON(apiErr.status, gin.H{"error": apiErr.message})
+			return
+		}
+		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+		return
+	}
+
+	var order models.Order
+	if err := db.Preload("User").Preload("Items.Product").First(&order, createdOrderID).Error; err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+		return
+	}
+
+	c.JSON(http.StatusCreated, order)
+}
+
+// CancelOrder cancels an order and returns its reserved stock.
+// Repeated cancellations of an already-cancelled order are idempotent and do not return stock again.
+func CancelOrder(c *gin.Context) {
+	id, err := strconv.ParseUint(c.Param("id"), 10, 64)
+	if err != nil || id == 0 {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid order id"})
+		return
+	}
+
+	db := database.GetDB()
+
+	err = db.Transaction(func(tx *gorm.DB) error {
+		var order models.Order
+		if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).Preload("Items").First(&order, id).Error; err != nil {
+			if errors.Is(err, gorm.ErrRecordNotFound) {
+				return &apiError{status: http.StatusNotFound, message: "order not found"}
+			}
+			return err
+		}
+
+		// Idempotency guard: if already cancelled, do not return stock again.
+		if order.Status == models.OrderStatusCancelled {
+			return nil
+		}
+
+		items := make([]models.OrderItem, len(order.Items))
+		copy(items, order.Items)
+		sort.Slice(items, func(i, j int) bool { return items[i].ProductID < items[j].ProductID })
+
+		for _, item := range items {
+			var product models.Product
+			if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).First(&product, item.ProductID).Error; err != nil {
+				return err
+			}
+
+			product.StockQuantity += item.Quantity
+			if err := tx.Save(&product).Error; err != nil {
+				return err
+			}
+		}
+
+		order.Status = models.OrderStatusCancelled
+		return tx.Save(&order).Error
+	})
+
+	if err != nil {
+		var apiErr *apiError
+		if errors.As(err, &apiErr) {
+			c.JSON(apiErr.status, gin.H{"error": apiErr.message})
+			return
+		}
+		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+		return
+	}
+
+	var order models.Order
+	if err := db.Preload("User").Preload("Items.Product").First(&order, id).Error; err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+		return
+	}
+
+	c.JSON(http.StatusOK, order)
 }
